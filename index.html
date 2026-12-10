@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="dark" />
+    <title>ClothSim 3D — 基于 WebGL 的实时 3D 布料物理仿真系统</title>
+  </head>
+  <body>
+    <div id="viewport" aria-label="3D 布料物理仿真视口"></div>
+
+    <!-- Top Studio Header Bar -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 5c4 2 12 2 16 0v14c-4-2-12-2-16 0V5Z" />
+            <path d="M4 10c4 2 12 2 16 0" />
+            <path d="M4 15c4 2 12 2 16 0" />
+            <path d="M9.5 6.2v11.6" />
+            <path d="M14.5 6.2v11.6" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <span class="brand-title">ClothSim 3D</span>
+          <span class="brand-sub">实时布料物理仿真实验室</span>
+        </div>
+        <span id="solver-pill" class="solver-pill" data-solver="xpbd">XPBD</span>
+      </div>
+
+      <nav class="tool-switcher" aria-label="交互工具切换">
+        <button type="button" class="tool-btn active" data-tool="grab" title="快捷键 1：左键拖拽布料或碰撞体">
+          <span class="tool-icon" aria-hidden="true">✋</span>
+          <span>拖拽</span>
+          <kbd>1</kbd>
+        </button>
+        <button type="button" class="tool-btn" data-tool="cut" title="快捷键 2：左键划过实时撕裂布料">
+          <span class="tool-icon" aria-hidden="true">✂</span>
+          <span>撕裂</span>
+          <kbd>2</kbd>
+        </button>
+        <button type="button" class="tool-btn" data-tool="pin" title="快捷键 3：点击顶点固定或释放钉选">
+          <span class="tool-icon" aria-hidden="true">📌</span>
+          <span>钉选</span>
+          <kbd>3</kbd>
+        </button>
+        <button type="button" class="tool-btn" data-tool="orbit" title="快捷键 4：仅漫游观察视角">
+          <span class="tool-icon" aria-hidden="true">🎥</span>
+          <span>漫游</span>
+          <kbd>4</kbd>
+        </button>
+      </nav>
+
+      <div class="action-group">
+        <button type="button" id="btn-pause" class="icon-btn" title="暂停 / 继续仿真 (Space)">
+          <span id="pause-label">⏸ 暂停</span>
+        </button>
+        <button type="button" id="btn-reset" class="icon-btn" title="重置当前场景 (R)">
+          <span>↻ 重置</span>
+        </button>
+        <button type="button" id="btn-screenshot" class="icon-btn" title="导出高清 PNG 截图">
+          <span>📷 截图</span>
+        </button>
+        <button type="button" id="btn-export-metrics" class="icon-btn" title="导出当前性能与参数实验数据 (JSON)">
+          <span>📊 导数据</span>
+        </button>
+        <button type="button" id="btn-help" class="icon-btn accent-subtle" title="算法原理与操作指南">
+          <span>? 说明</span>
+        </button>
+        <button type="button" id="btn-toggle-panel" class="icon-btn" title="折叠 / 展开右侧参数面板 (H)" aria-expanded="true">
+          <span>🎛 面板</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Top-Left Telemetry Overlay -->
+    <section class="telemetry-card" aria-label="实时仿真性能监视器">
+      <div class="telemetry-header">
+        <span class="telemetry-title">实时遥测 TELEMETRY</span>
+        <span id="sim-time-readout" class="mono muted">t = 0.00 s</span>
+      </div>
+      <div class="metrics-grid">
+        <div class="metric-cell">
+          <span class="metric-label">帧率 FPS</span>
+          <strong id="m-fps" class="metric-value mono good">60</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">物理步耗时</span>
+          <strong id="m-ms" class="metric-value mono">0.00 ms</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">质点 / 约束</span>
+          <strong id="m-topology" class="metric-value mono">0 / 0</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">已撕裂约束</span>
+          <strong id="m-broken" class="metric-value mono">0</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">峰值应变</span>
+          <strong id="m-strain" class="metric-value mono">0.0%</strong>
+        </div>
+        <div class="metric-cell">
+          <span class="metric-label">系统动能</span>
+          <strong id="m-energy" class="metric-value mono">0.00 J</strong>
+        </div>
+      </div>
+      <div class="sparkline-wrap">
+        <canvas id="perf-sparkline" width="248" height="44" aria-label="物理耗时实时曲线"></canvas>
+        <div class="sparkline-legend">
+          <span>物理耗时曲线 (ms)</span>
+          <span id="sparkline-peak" class="mono">峰值 0.0 ms</span>
+        </div>
+      </div>
+      <div id="instability-banner" class="instability-banner" hidden>
+        <div class="instability-text">
+          <strong>⚠ 检测到数值发散（显式欧拉失稳）</strong>
+          <span>当前时间步长与刚度超出显式积分稳定域</span>
+        </div>
+        <button type="button" id="btn-switch-xpbd" class="instability-action">
+          一键切换 XPBD 并重置
+        </button>
+      </div>
+    </section>
+
+    <!-- Bottom-Left Stress Colorbar Legend -->
+    <aside id="stress-legend" class="stress-legend" hidden aria-label="应力应变热力图图例">
+      <div class="stress-legend-title">结构弹簧拉伸应变率 ε = (L − L₀) / L₀</div>
+      <div class="stress-bar"></div>
+      <div class="stress-ticks mono">
+        <span>0%</span>
+        <span>10%</span>
+        <span>20%</span>
+        <span>30%</span>
+        <span>≥38%</span>
+      </div>
+    </aside>
+
+    <!-- Bottom-Center Context Hint -->
+    <div id="mode-hint" class="mode-hint" role="status" aria-live="polite">
+      左键拖拽布料或碰撞体 · 空白处左键旋转视角 · 右键平移 · 滚轮缩放
+    </div>
+
+    <!-- Right Inspector Panel -->
+    <aside id="control-panel" class="control-panel" aria-label="物理仿真参数控制台">
+      <div id="panel-body" class="panel-body"></div>
+    </aside>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Native Modal Dialog for Algorithm Guide & Shortcuts -->
+    <dialog id="help-dialog" closedby="any" aria-labelledby="help-dialog-title">
+      <div class="dialog-inner">
+        <header class="dialog-header">
+          <h1 id="help-dialog-title">算法原理与操作说明</h1>
+          <form method="dialog">
+            <button type="submit" class="dialog-close-btn" autofocus aria-label="关闭说明窗口">✕</button>
+          </form>
+        </header>
+        <div class="dialog-content">
+          <section class="help-section">
+            <h2>1. 三种数值求解器原理对比</h2>
+            <div class="help-grid">
+              <article class="help-card">
+                <h3>XPBD（扩展位置动力学）</h3>
+                <p>在 PBD 基础上引入物理柔度项 α̃ = α / h² 与拉格朗日乘子 λ，使布料刚度与时间步长、迭代次数解耦，大步长高刚度下仍保持无条件稳定。</p>
+              </article>
+              <article class="help-card">
+                <h3>Verlet + 位置松弛</h3>
+                <p>采用 Störmer-Verlet 二阶辛积分更新质点位置，再通过多轮约束投影松弛修正边长；稳定性高，但等效刚度明显受迭代次数影响。</p>
+              </article>
+              <article class="help-card">
+                <h3>显式欧拉 + 胡克弹簧</h3>
+                <p>根据胡克定律 F = k(L − L₀) 与相对速度阻尼显式积分速度与位置。当步长 h 或刚度 k 超过稳定阈值时会出现经典数值震荡与发散。</p>
+              </article>
+            </div>
+          </section>
+
+          <section class="help-section">
+            <h2>2. 约束拓扑与真实感力场</h2>
+            <ul class="help-list">
+              <li><strong>三类弹簧/约束网络</strong>：结构约束（抗拉伸）、剪切对角约束（抗面内变形）、二阶弯曲约束（控制褶皱挺括度）。</li>
+              <li><strong>表面法向气动风场</strong>：按每个三角面片法向投影 F ∝ A·((v_wind − v_tri)·n)n 施加风压，并叠加时空湍流产生自然旗帜波浪。</li>
+              <li><strong>实时拓扑撕裂与应力着色</strong>：剪刀划过或应变超限即动态移除断边关联三角面，并实时计算每质点峰值应变率映射伪彩色。</li>
+            </ul>
+          </section>
+
+          <section class="help-section">
+            <h2>3. 常用快捷键（答辩演示推荐）</h2>
+            <div class="shortcut-grid">
+              <div><kbd>1</kbd> 拖拽布料 / 碰撞体</div>
+              <div><kbd>2</kbd> 剪刀撕裂模式</div>
+              <div><kbd>3</kbd> 钉选 / 释放顶点</div>
+              <div><kbd>4</kbd> 纯视角漫游模式</div>
+              <div><kbd>Space</kbd> 暂停 / 继续仿真</div>
+              <div><kbd>R</kbd> 重置当前场景</div>
+              <div><kbd>H</kbd> 隐藏 / 显示参数面板</div>
+              <div><kbd>Esc</kbd> 关闭本弹窗</div>
+            </div>
+          </section>
+        </div>
+        <footer class="dialog-footer">
+          <span class="muted">《基于 WebGL 的实时 3D 布料物理仿真系统》 · 课程算法实现发布版</span>
+          <form method="dialog">
+            <button type="submit" class="primary-btn">开始演示</button>
+          </form>
+        </footer>
+      </div>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

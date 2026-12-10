@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.vite/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+.env
+.env.local
+~$*.docx

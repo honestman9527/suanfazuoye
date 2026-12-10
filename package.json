@@ -1,0 +1,22 @@
+{
+  "name": "cloth-sim-3d",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "基于 WebGL 的实时 3D 布料物理仿真系统（支持 Explicit Euler / Verlet / XPBD 对比）",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "build:release": "tsc --noEmit && vite build --mode singlefile",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.172.0",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vite-plugin-singlefile": "^2.1.0"
+  }
+}
